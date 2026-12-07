@@ -19,37 +19,48 @@ from scipy.spatial.transform import Rotation as Rot, Slerp
 
 bag = sys.argv[1]
 png_dir = sys.argv[2] if len(sys.argv) > 2 else None
-reader = rosbag2_py.SequentialReader()
-reader.open(rosbag2_py.StorageOptions(uri=bag, storage_id='sqlite3'), rosbag2_py.ConverterOptions('', ''))
-types = {t.name: t.type for t in reader.get_all_topics_and_types()}
 FULL = ['/tf_static', '/bluerov2/stereo/left/camera_info', '/bluerov2/stereo/right/camera_info', '/bluerov2/imu',
         '/bluerov2/dvl', '/bluerov2/pressure', '/bluerov2/odometry', '/bluerov2/altitude']
 IMG = ['/bluerov2/stereo/left/image_color', '/bluerov2/stereo/right/image_color', '/bluerov2/fls/image']
-counts, first, last = {}, {}, {}
+PICK = (150, 1500, 3000)
+
+
+def open_reader(topics):
+    r = rosbag2_py.SequentialReader()
+    r.open(rosbag2_py.StorageOptions(uri=bag, storage_id='sqlite3'), rosbag2_py.ConverterOptions('', ''))
+    r.set_filter(rosbag2_py.StorageFilter(topics=topics))   # the storage skips other topics (images)
+    return r
+
+
+reader = open_reader(FULL)
+types = {t.name: t.type for t in reader.get_all_topics_and_types()}
 data = {k: [] for k in FULL}
-images = {}
-img_pick = None
 while reader.has_next():
     topic, raw, t = reader.read_next()
-    counts[topic] = counts.get(topic, 0) + 1
-    first.setdefault(topic, t)
-    last[topic] = t
-    if topic in data:
-        m = deserialize_message(raw, get_message(types[topic]))
-        st = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9 if hasattr(m, 'header') else t * 1e-9
-        data[topic].append((st, m))
-    elif png_dir and topic in IMG and counts[topic] in (150, 1500, 3000):
-        images[(topic, counts[topic])] = deserialize_message(raw, get_message(types[topic]))
+    m = deserialize_message(raw, get_message(types[topic]))
+    st = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9 if hasattr(m, 'header') else t * 1e-9
+    data[topic].append((st, m))
+images = {}
+if png_dir:
+    for topic in IMG:
+        r, n = open_reader([topic]), 0
+        while r.has_next() and n < max(PICK):
+            _, raw, _ = r.read_next()
+            n += 1
+            if n in PICK:
+                images[(topic, n)] = deserialize_message(raw, get_message(types[topic]))
 
 
 def robust(e):
     return np.round(1.4826 * np.median(np.abs(e - np.median(e, 0)), 0), 5).tolist()
 
 
-out = {}
-dur = (max(last.values()) - min(first.values())) * 1e-9
-out['duration_s'] = round(dur, 1)
-out['rates_hz'] = {k: round(c / dur, 2) for k, c in sorted(counts.items())}
+import yaml
+meta = yaml.safe_load(open(os.path.join(bag, 'metadata.yaml')))['rosbag2_bagfile_information']
+dur = meta['duration']['nanoseconds'] * 1e-9
+out = {'duration_s': round(dur, 1),
+       'rates_hz': {t['topic_metadata']['name']: round(t['message_count'] / dur, 2)
+                    for t in sorted(meta['topics_with_message_count'], key=lambda t: t['topic_metadata']['name'])}}
 
 # tf_static: as published, and re-expressed in the body frame (= the odometry sensor
 # frame, identity mount) -- base_link is Stonefish's multibody base (CG, principal axes)

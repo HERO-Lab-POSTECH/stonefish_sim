@@ -8,6 +8,9 @@
 SCN=$1; ROUTE=$2; MAXS=$3; OUT=$4
 LOG=${OUT}_logs
 mkdir -p $LOG
+# Start clean: a controller left from an earlier run keeps publishing thrust and fights
+# the new one (the 01:16 run circled at its start point because of that).
+pkill -9 -f "/opt/ros/humble/bin/|/opt/ros/humble/lib/|/install/lib/"   # ROS nodes only, not other docker exec sessions
 source /opt/ros/humble/setup.bash
 source /workspace/install/setup.bash
 source /workspace/.wt/sim-data/install/setup.bash
@@ -44,7 +47,8 @@ for i in $(seq 60); do pgrep -f "ros2 bag record" > /dev/null || break; sleep 1;
 echo "$(date +%T) recorder stopped (waited ${i}s), recorded $(( $(date +%s) - T0 ))s" | tee -a $LOG/steps.txt
 pkill -INT -f "ros2 launch stonefish_trajectory_manager"; pkill -INT -f "ros2 launch stonefish_control"; pkill -INT -f "ros2 launch stonefish_ros2"
 sleep 8
-pkill -9 -f stonefish_simulator; pkill -9 -f "ros2 launch"; pkill -9 -f path_following_node; pkill -9 -f path_generator_node
+# every node of this run, including the children the launch files spawned
+pkill -9 -f "/opt/ros/humble/bin/|/opt/ros/humble/lib/|/install/lib/"   # ROS nodes only, not other docker exec sessions
 sleep 1
-echo "left: $(pgrep -fa 'ros2|stonefish' | grep -v run_record | wc -l)" | tee -a $LOG/steps.txt
+echo "left: $(ps -eo stat=,pid= | grep -v -E '^Z' | wc -l) processes (incl. pid 1 and this script)" | tee -a $LOG/steps.txt
 chown -R 1000:1000 $OUT $LOG
