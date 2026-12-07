@@ -35,6 +35,7 @@
 #include <Stonefish/entities/forcefields/Atmosphere.h>
 #include <Stonefish/entities/forcefields/Uniform.h>
 #include <Stonefish/entities/forcefields/Jet.h>
+#include <Stonefish/sensors/ScalarSensor.h>
 #include <Stonefish/sensors/scalar/Pressure.h>
 #include <Stonefish/sensors/scalar/DVL.h>
 #include <Stonefish/sensors/scalar/Accelerometer.h>
@@ -68,11 +69,12 @@ namespace sf
 {
 
 ROS2SimulationManager::ROS2SimulationManager(Scalar stepsPerSecond, std::string scenarioFilePath, const std::shared_ptr<rclcpp::Node>& nh)
-	: SimulationManager(stepsPerSecond, SolverType::SOLVER_SI, CollisionFilteringType::COLLISION_EXCLUSIVE), scenarioPath_(scenarioFilePath), nh_(nh)
+	: SimulationManager(stepsPerSecond, SolverType::SOLVER_SI, CollisionFilteringType::COLLISION_EXCLUSIVE), scenarioPath_(scenarioFilePath), nh_(nh), sensorFramesPublished_(false)
 {
     it_ = std::make_shared<image_transport::ImageTransport>(nh_);
     interface_ = std::make_shared<ROS2Interface>(nh_);
     tf_ = std::make_unique<tf2_ros::TransformBroadcaster>(nh_);
+    staticTf_ = std::make_unique<tf2_ros::StaticTransformBroadcaster>(nh_);
 }
 
 ROS2SimulationManager::~ROS2SimulationManager()
@@ -131,6 +133,11 @@ std::map<std::string, sensor_msgs::msg::Image::SharedPtr>& ROS2SimulationManager
     return flsSegMsgPrototypes_;
 }
 
+std::map<std::string, std::string>& ROS2SimulationManager::getStereoReferences()
+{
+    return stereoReferences_;
+}
+
 void ROS2SimulationManager::AddROS2Robot(const std::shared_ptr<ROS2Robot>& robot)
 {
     rosRobots_.push_back(robot);
@@ -177,6 +184,8 @@ void ROS2SimulationManager::DestroyScenario()
     sonarMsgPrototypes_.clear();
     flsSegMsgPrototypes_.clear();
     rosRobots_.clear();
+    stereoReferences_.clear();
+    sensorFramesPublished_ = false;
 
     SimulationManager::DestroyScenario();
 }
@@ -184,6 +193,12 @@ void ROS2SimulationManager::DestroyScenario()
 void ROS2SimulationManager::SimulationStepCompleted(Scalar timeStep)
 {
     (void)timeStep; // Suppress warning
+
+    if(!sensorFramesPublished_)
+    {
+        PublishSensorFrames();
+        sensorFramesPublished_ = true;
+    }
 
     ////////////////////////////////////////SENSORS//////////////////////////////////////////////
     unsigned int id = 0;
@@ -507,6 +522,65 @@ void ROS2SimulationManager::SimulationStepCompleted(Scalar timeStep)
     }
 }
 
+namespace
+{
+// geometry_msgs form of a Stonefish transform -- the same field mapping as ROS2Interface::PublishTF.
+geometry_msgs::msg::TransformStamped ToTransformStamped(const Transform& T, const rclcpp::Time& t,
+                                                        const std::string& frameId, const std::string& childFrameId)
+{
+    geometry_msgs::msg::TransformStamped msg;
+    msg.header.stamp = t;
+    msg.header.frame_id = frameId;
+    msg.child_frame_id = childFrameId;
+    msg.transform.translation.x = T.getOrigin().x();
+    msg.transform.translation.y = T.getOrigin().y();
+    msg.transform.translation.z = T.getOrigin().z();
+    msg.transform.rotation.x = T.getRotation().x();
+    msg.transform.rotation.y = T.getRotation().y();
+    msg.transform.rotation.z = T.getRotation().z();
+    msg.transform.rotation.w = T.getRotation().w();
+    return msg;
+}
+}
+
+void ROS2SimulationManager::PublishSensorFrames()
+{
+    // Each robot sensor's mount in its robot's base_link, taken from the origin the scenario
+    // parser applied -- so /tf_static and the .scn cannot disagree. Child frame ids are the
+    // sensor names, which are also the header.frame_id of the sensor messages (ROS2Interface).
+    std::vector<geometry_msgs::msg::TransformStamped> frames;
+    rclcpp::Time now = rclcpp::Clock(RCL_ROS_TIME).now();
+    for(const auto& rosRobot : rosRobots_)
+    {
+        if(!rosRobot->publishBaseLinkTransform_)
+            continue;
+
+        Robot* robot = rosRobot->robot_;
+        const std::string baseFrame = robot->getName() + "/base_link";
+        const Transform baseInv = robot->getTransform().inverse();
+        Sensor* sens;
+        size_t sID = 0;
+        while((sens = robot->getSensor(sID++)) != nullptr)
+        {
+            if(sens->getType() != SensorType::LINK && sens->getType() != SensorType::VISION)
+                continue; // joint sensors have no fixed mount
+
+            const Transform mount = baseInv * sens->getSensorFrame();
+            frames.push_back(ToTransformStamped(mount, now, baseFrame, sens->getName()));
+            // The DVL altitude message carries its own frame id (ROS2Interface::PublishDVL).
+            if(sens->getType() == SensorType::LINK
+               && ((ScalarSensor*)sens)->getScalarSensorType() == ScalarSensorType::DVL)
+                frames.push_back(ToTransformStamped(mount, now, baseFrame, sens->getName() + "_altitude"));
+        }
+    }
+
+    if(!frames.empty())
+    {
+        staticTf_->sendTransform(frames);
+        RCLCPP_INFO(nh_->get_logger(), "Published %zu sensor mounts on /tf_static.", frames.size());
+    }
+}
+
 void ROS2SimulationManager::ColorCameraImageReady(ColorCamera* cam)
 {
     //Fill in the image message
@@ -517,6 +591,34 @@ void ROS2SimulationManager::ColorCameraImageReady(ColorCamera* cam)
     //Fill in the info message
     sensor_msgs::msg::CameraInfo::SharedPtr info = cameraMsgPrototypes_[cam->getName()].second;
     info->header.stamp = img->header.stamp;
+
+    // Stereo right camera: P[3] = Tx = -fx' * B (sensor_msgs/CameraInfo), where B is this
+    // camera's optical centre along the reference (left) camera's x axis. Both centres are
+    // the scenario mounts, so the baseline is never typed by hand. Rigid mount: done once.
+    auto stereoRef = stereoReferences_.find(cam->getName());
+    if(stereoRef != stereoReferences_.end())
+    {
+        Sensor* ref = getSensor(stereoRef->second);
+        if(ref == nullptr || ref->getType() != SensorType::VISION)
+            RCLCPP_ERROR(nh_->get_logger(), "Stereo reference '%s' of '%s' is not a camera; Tx left 0.",
+                         stereoRef->second.c_str(), cam->getName().c_str());
+        else
+        {
+            const Transform rel = ref->getSensorFrame().inverse() * cam->getSensorFrame();
+            const Vector3 o = rel.getOrigin();
+            info->p[3] = -info->p[0] * o.x();
+            RCLCPP_INFO(nh_->get_logger(), "Stereo pair %s -> %s: baseline %.4f m, Tx %.4f px*m.",
+                        stereoRef->second.c_str(), cam->getName().c_str(), o.x(), info->p[3]);
+            // Rectified pair = same orientation, offset along x only. Tolerances 0.1 mm and
+            // 1e-4 rad sit far below a pixel at this resolution and above float round-off.
+            const Scalar relAngle = rel.getRotation().getAngleShortestPath();
+            if(btFabs(o.y()) > Scalar(1e-4) || btFabs(o.z()) > Scalar(1e-4) || relAngle > Scalar(1e-4))
+                RCLCPP_WARN(nh_->get_logger(), "Stereo pair %s -> %s is not rectified (offset y %.2e z %.2e m, "
+                            "relative rotation %.2e rad); CameraInfo R is left identity.",
+                            stereoRef->second.c_str(), cam->getName().c_str(), o.y(), o.z(), relAngle);
+        }
+        stereoReferences_.erase(stereoRef);
+    }
 
     //Publish messages
     imgPubs_.at(cam->getName()).publish(img);

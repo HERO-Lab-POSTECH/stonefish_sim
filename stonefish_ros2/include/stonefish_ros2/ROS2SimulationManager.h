@@ -39,6 +39,7 @@
 #include "sensor_msgs/msg/camera_info.hpp"
 #include "sensor_msgs/msg/joint_state.hpp"
 #include "tf2_ros/transform_broadcaster.h"
+#include "tf2_ros/static_transform_broadcaster.h"
 #include "stonefish_msgs/srv/sonar_settings.hpp"
 #include "stonefish_msgs/srv/sonar_settings2.hpp"
 #include "stonefish_msgs/srv/set_ocean_current.hpp"
@@ -108,6 +109,7 @@ namespace sf
         std::map<std::string, std::pair<sensor_msgs::msg::Image::SharedPtr, sensor_msgs::msg::CameraInfo::SharedPtr>>& getCameraMsgPrototypes();
 		std::map<std::string, std::pair<sensor_msgs::msg::Image::SharedPtr, sensor_msgs::msg::Image::SharedPtr>>& getSonarMsgPrototypes();        
         std::map<std::string, sensor_msgs::msg::Image::SharedPtr>& getFLSSegmentationMsgPrototypes();
+        std::map<std::string, std::string>& getStereoReferences();
 
         void EnableCurrentsService(const std_srvs::srv::Trigger::Request::SharedPtr req, 
                             std_srvs::srv::Trigger::Response::SharedPtr res);
@@ -148,6 +150,13 @@ namespace sf
         std::shared_ptr<rclcpp::Node> nh_;
         std::shared_ptr<image_transport::ImageTransport> it_;
         std::unique_ptr<tf2_ros::TransformBroadcaster> tf_;
+        std::unique_ptr<tf2_ros::StaticTransformBroadcaster> staticTf_;
+        // Sensor mounts go out on /tf_static once, at the first step (they are rigid).
+        bool sensorFramesPublished_;
+        // Stereo right camera name -> its reference (left) camera name, from
+        // <ros_publisher stereo_reference=...>. An entry is erased once the right
+        // camera's CameraInfo carries the baseline.
+        std::map<std::string, std::string> stereoReferences_;
         std::shared_ptr<ROS2Interface> interface_;
         // Accessed from subscription callbacks; safe under the single-threaded executor invariant
         // (see stonefish_simulator.cpp). Keys are entity-derived names (robot-name-prefixed for
@@ -162,6 +171,8 @@ namespace sf
             sensor_msgs::msg::Image::SharedPtr>> sonarMsgPrototypes_;
         //FLS only - kept apart from sonarMsgPrototypes_ so SSS and MSIS are untouched
         std::map<std::string, sensor_msgs::msg::Image::SharedPtr> flsSegMsgPrototypes_;
+
+        void PublishSensorFrames();
     };
 }
 

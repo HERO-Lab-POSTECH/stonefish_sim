@@ -720,6 +720,12 @@ Sensor* ROS2ScenarioParser::ParseSensor(XMLElement* element, const std::string& 
                         ColorCamera* cam = (ColorCamera*)sens;
                         cam->InstallNewDataHandler(std::bind(&ROS2SimulationManager::ColorCameraImageReady, sim, _1));
                         camMsgProto[sensorName] = ROS2Interface::GenerateCameraMsgPrototypes(cam, false);
+                        // Optional stereo pairing on the right camera: <ros_publisher ... stereo_reference="camera_left"/>.
+                        // Names the partner only; the baseline is read from the two mounts at runtime.
+                        const char* stereoRef = nullptr;
+                        if(item->QueryStringAttribute("stereo_reference", &stereoRef) == XML_SUCCESS)
+                            sim->getStereoReferences()[sensorName] =
+                                sensorName.substr(0, sensorName.rfind('/') + 1) + std::string(stereoRef);
                     }
                         break;
 
