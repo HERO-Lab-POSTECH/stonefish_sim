@@ -1,0 +1,133 @@
+<?xml version="1.0"?>
+<!-- Evaluation world for localization / mapping datasets (krit, 2026-12-08).
+
+     = world_infrastructure.scn (same seabed + structure mesh, same pose) with
+       (1) the infrastructure mesh textured, so cameras see features instead of a
+           flat grey surface, and
+       (2) nine known objects of different size and shape inside the evaluation area
+           E = x in [-7.5, 7.5] m, y in [3, 18] m (world_ned, 15 m x 15 m).
+
+     Ground truth for evaluation only (never on the estimation path) is derived from
+     THIS file by tools/eval_dataset/ground_truth.py: object poses, shapes, exact
+     volumes and the volume above the seabed. Do not hand-copy numbers from here.
+
+     Object placement: each object sits on the flattest spot found in E for its
+     footprint (seabed height range under the footprint 0.05-0.18 m), its bottom at
+     the median seabed depth under that footprint, objects at least 2.2 m apart.
+     Segmentation classes: 9 seabed/structure, 2 oil drum, 3 gas canister,
+     10 box, 11 cylinder, 12 sphere (published on /<vehicle>/fls/segmentation). -->
+<scenario>
+	<include file="data/worlds/common/environment.scn"/>
+	<include file="data/worlds/common/materials.scn"/>
+	<include file="data/worlds/common/visual.scn"/>
+
+	<looks>
+		<!-- 500k.png is the first of the four 8192 px atlases the mesh's .mtl names;
+		     Stonefish binds one texture per look, so faces of the other three materials
+		     sample this atlas too. The pattern is rigid on the surface, which is what a
+		     feature tracker needs; it is not photo-real. -->
+		<look name="infrastructure_textured" gray="1.0" roughness="0.8" texture="data/models/infrastructure/meshes/500k.png"/>
+		<look name="eval_rust" gray="1.0" roughness="0.9" texture="data/models/rust_pipe/meshes/rust_pipe.png"/>
+		<look name="eval_tank" gray="1.0" roughness="0.6" texture="data/models/gas_tank/meshes/gas_tank.png"/>
+	</looks>
+
+	<static name="infrastructure" type="model">
+		<physical>
+			<mesh filename="data/models/infrastructure/meshes/model.obj" scale="1.5"/>
+			<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+		</physical>
+		<material name="Rock"/>
+		<look name="infrastructure_textured"/>
+		<segmentation class="9"/>
+		<world_transform rpy="0.0 0.0 0.0" xyz="0.0 0.0 10.0"/>
+	</static>
+
+	<!-- ===== Known objects (evaluation area E) ===== -->
+	<static name="eval_box_large" type="box">
+		<dimensions xyz="2.0 1.0 1.0"/>
+		<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+		<material name="Concrete"/>
+		<look name="eval_rust"/>
+		<segmentation class="10"/>
+		<world_transform rpy="0.0 0.0 0.35" xyz="3.5 11.0 9.717"/>
+	</static>
+
+	<static name="eval_box_medium" type="box">
+		<dimensions xyz="1.5 0.8 0.8"/>
+		<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+		<material name="Concrete"/>
+		<look name="eval_tank"/>
+		<segmentation class="10"/>
+		<world_transform rpy="0.0 0.0 -0.5" xyz="-4.5 6.0 9.734"/>
+	</static>
+
+	<static name="eval_box_flat" type="box">
+		<dimensions xyz="1.2 1.2 0.6"/>
+		<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+		<material name="Concrete"/>
+		<look name="yellow"/>
+		<segmentation class="10"/>
+		<world_transform rpy="0.0 0.0 0.0" xyz="2.5 16.0 9.462"/>
+	</static>
+
+	<static name="eval_box_tall" type="box">
+		<dimensions xyz="0.5 0.5 2.0"/>
+		<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+		<material name="Concrete"/>
+		<look name="eval_rust"/>
+		<segmentation class="10"/>
+		<world_transform rpy="0.0 0.0 0.25" xyz="-2.0 16.5 9.430"/>
+	</static>
+
+	<!-- Cylinder axis is the local Z axis: upright as is. -->
+	<static name="eval_cylinder_upright" type="cylinder">
+		<dimensions radius="0.5" height="1.5"/>
+		<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+		<material name="Aluminium"/>
+		<look name="eval_tank"/>
+		<segmentation class="11"/>
+		<world_transform rpy="0.0 0.0 0.0" xyz="6.0 15.0 9.466"/>
+	</static>
+
+	<!-- Roll 90 deg lays the axis horizontal (a pipe), yaw turns it. -->
+	<static name="eval_pipe" type="cylinder">
+		<dimensions radius="0.3" height="3.0"/>
+		<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+		<material name="Aluminium"/>
+		<look name="orange"/>
+		<segmentation class="11"/>
+		<world_transform rpy="1.5708 0.0 0.6" xyz="-3.5 10.5 9.990"/>
+	</static>
+
+	<static name="eval_sphere" type="sphere">
+		<dimensions radius="0.6"/>
+		<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+		<material name="Aluminium"/>
+		<look name="eval_rust"/>
+		<segmentation class="12"/>
+		<world_transform rpy="0.0 0.0 0.0" xyz="-5.5 15.5 9.809"/>
+	</static>
+
+	<!-- Mesh objects lie on their side as modelled (axis along mesh y). -->
+	<static name="eval_oil_drum" type="model">
+		<physical>
+			<mesh filename="data/models/oil_drum/meshes/oil_drum.obj" scale="1.0"/>
+			<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+		</physical>
+		<material name="Aluminium"/>
+		<look name="oil_drum"/>
+		<segmentation class="2"/>
+		<world_transform rpy="0.0 0.0 1.0" xyz="-0.5 5.5 9.795"/>
+	</static>
+
+	<static name="eval_gas_canister" type="model">
+		<physical>
+			<mesh filename="data/models/gas_canister/meshes/gas_canister.obj" scale="1.0"/>
+			<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
+		</physical>
+		<material name="Aluminium"/>
+		<look name="gas_canister"/>
+		<segmentation class="3"/>
+		<world_transform rpy="0.0 0.0 -0.4" xyz="4.0 6.0 9.925"/>
+	</static>
+</scenario>

@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<!-- Evaluation dataset, route B (grid at 5.5 m depth, east-west legs, over the evaluation
+     area only and at least 5 m clear of the structure). Starts at the first waypoint of
+     stonefish_trajectory_manager/config/examples/eval_route_b.yaml. -->
+<scenario>
+	<include file="data/worlds/world_eval.scn"/>
+
+	<include file="data/robots/bluerov2/bluerov2.scn">
+		<arg name="vehicle_name" value="bluerov2"/>
+		<arg name="xyz" value="8.0 3.0 5.5"/>
+		<arg name="rpy" value="0.0 0.0 1.5708"/>
+	</include>
+</scenario>

@@ -1,0 +1,53 @@
+# Evaluation route B (krit eval dataset, 2026-12-08) -- scenario bluerov2_eval_b.
+#
+# World frame NED (x north, y east, z down). Depth 5.5 m over seabed at 9.4-10.5 m,
+# so altitude about 4-5 m (the camera sees the bottom at about half the slant range
+# of route A). The highest known-object top is at 8.4 m depth, 2.9 m below the
+# vehicle. Every waypoint keeps y >= 3, at least 5 m clear of the structure
+# (y <= -2), which reaches up to 4.6 m depth and could not be overflown here.
+#
+# Shape (about 160 m), legs turned 90 deg from route A:
+#   1. lawnmower: four east-west legs at x = 8, 3, -2, -7 (y from 3 to 18)
+#   2. cross: three north-south legs at y = 5, 10.5, 16 (x from -7 to 8)
+#      -> 12 perpendicular crossings
+#   3. back along x = 8 (opposite direction), then that first leg again in its
+#      original direction (revisits at 180 and 0 deg)
+
+inertial_frame_id: 'world_ned'
+
+waypoints:
+  # 1. lawnmower
+  - position: [8.0, 3.0, 5.5]
+    use_fixed_heading: false
+  - position: [8.0, 18.0, 5.5]
+    use_fixed_heading: false
+  - position: [3.0, 18.0, 5.5]
+    use_fixed_heading: false
+  - position: [3.0, 3.0, 5.5]
+    use_fixed_heading: false
+  - position: [-2.0, 3.0, 5.5]
+    use_fixed_heading: false
+  - position: [-2.0, 18.0, 5.5]
+    use_fixed_heading: false
+  - position: [-7.0, 18.0, 5.5]
+    use_fixed_heading: false
+  - position: [-7.0, 3.0, 5.5]
+    use_fixed_heading: false
+  # 2. cross legs
+  - position: [-7.0, 5.0, 5.5]
+    use_fixed_heading: false
+  - position: [8.0, 5.0, 5.5]
+    use_fixed_heading: false
+  - position: [8.0, 10.5, 5.5]
+    use_fixed_heading: false
+  - position: [-7.0, 10.5, 5.5]
+    use_fixed_heading: false
+  - position: [-7.0, 16.0, 5.5]
+    use_fixed_heading: false
+  - position: [8.0, 16.0, 5.5]
+    use_fixed_heading: false
+  # 3. back along the first leg, then the first leg again
+  - position: [8.0, 3.0, 5.5]
+    use_fixed_heading: false
+  - position: [8.0, 18.0, 5.5]
+    use_fixed_heading: false

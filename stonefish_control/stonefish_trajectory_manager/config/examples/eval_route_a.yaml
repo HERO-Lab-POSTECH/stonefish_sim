@@ -1,0 +1,56 @@
+# Evaluation route A (krit eval dataset, 2026-12-08) -- scenario bluerov2_eval_a.
+#
+# World frame NED (x north, y east, z down). Depth 2.5 m; seabed is at 9.6-10.5 m
+# and the structure top at 4.6 m, so altitude is about 7.5 m over the seabed and
+# about 2.1 m over the structure.
+#
+# Shape (about 236 m):
+#   1. lawnmower: five north-south legs at y = 18, 12, 6, 0, -6 (x from -10 to 10)
+#   2. cross: three east-west legs at x = 6, 0, -6 (y from -6 to 18)
+#      -> 15 perpendicular crossings of the lawnmower legs (revisits at 90 deg)
+#   3. the first lawnmower leg again, same direction (revisit at 0 deg)
+# The evaluation area E = x [-7.5, 7.5], y [3, 18] lies under legs y = 18, 12, 6
+# and the three cross legs.
+
+inertial_frame_id: 'world_ned'
+
+waypoints:
+  # 1. lawnmower
+  - position: [-10.0, 18.0, 2.5]
+    use_fixed_heading: false
+  - position: [10.0, 18.0, 2.5]
+    use_fixed_heading: false
+  - position: [10.0, 12.0, 2.5]
+    use_fixed_heading: false
+  - position: [-10.0, 12.0, 2.5]
+    use_fixed_heading: false
+  - position: [-10.0, 6.0, 2.5]
+    use_fixed_heading: false
+  - position: [10.0, 6.0, 2.5]
+    use_fixed_heading: false
+  - position: [10.0, 0.0, 2.5]
+    use_fixed_heading: false
+  - position: [-10.0, 0.0, 2.5]
+    use_fixed_heading: false
+  - position: [-10.0, -6.0, 2.5]
+    use_fixed_heading: false
+  - position: [10.0, -6.0, 2.5]
+    use_fixed_heading: false
+  # 2. cross legs
+  - position: [6.0, -6.0, 2.5]
+    use_fixed_heading: false
+  - position: [6.0, 18.0, 2.5]
+    use_fixed_heading: false
+  - position: [0.0, 18.0, 2.5]
+    use_fixed_heading: false
+  - position: [0.0, -6.0, 2.5]
+    use_fixed_heading: false
+  - position: [-6.0, -6.0, 2.5]
+    use_fixed_heading: false
+  - position: [-6.0, 18.0, 2.5]
+    use_fixed_heading: false
+  # 3. first leg again, same direction
+  - position: [-10.0, 18.0, 2.5]
+    use_fixed_heading: false
+  - position: [10.0, 18.0, 2.5]
+    use_fixed_heading: false
