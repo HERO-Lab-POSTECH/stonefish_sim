@@ -6,6 +6,29 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- **평가용 데이터셋 장면 · 경로 · 정답 산출물** (2026-12-08, krit 평가):
+  - `data/worlds/world_eval.scn` — `world_infrastructure` 와 같은 지형 · 구조물(같은 자세)에
+    질감(`500k.png` 아틀라스)을 입히고, 평가 영역 E = x [-7.5, 7.5], y [3, 18] m(15 m × 15 m)에
+    크기 · 모양이 다른 기지 물체 아홉 개(상자 넷, 세운 원기둥, 누운 관, 구, 드럼 · 가스 실린더
+    메시)를 둔다. 물체는 발자국 아래 해저면이 가장 평평한 자리에, 바닥을 그 해저면 깊이
+    중앙값에 둔다. 분할 클래스 10 상자 · 11 원기둥 · 12 구(기존 2 드럼 · 3 실린더 · 9 지형).
+  - `scenarios/bluerov2_eval_{a,b}.scn`, `stonefish_trajectory_manager/config/examples/eval_route_{a,b}.yaml`
+    — 경로 A(깊이 2.5 m, 남북 잔디깎이 다섯 줄 + 동서 교차 세 줄 + 첫 줄 같은 방향 재방문,
+    약 236 m), 경로 B(깊이 5.5 m, 동서 넷 + 남북 교차 셋 + 반대 · 같은 방향 재방문, 약 160 m,
+    구조물에서 5 m 이상 떨어짐).
+  - `tools/eval_dataset/ground_truth.py` — 평가 전용 정답(물체 자세 · 정확한 부피 · 해저면 위
+    부피 · 표면 메시, 지형 메시, 해저면 높이장, 평가 영역)을 `world_eval.scn` 하나에서 만든다.
+    `tools/eval_dataset/check_bag.py` — 녹화 bag 의 장착 · Tx · 잡음 확인.
+  - `test/test_eval_dataset_scene.py` — 스테레오 짝 · 잡음 규격 · 물체 배치 · 정답 부피 시험.
+- **센서 장착을 `/tf_static` 으로** (`stonefish_ros2`): 브리지가 첫 스텝에 로봇의 링크 · 시각
+  센서마다 `<robot>/base_link → <센서 이름>`(센서 메시지의 `header.frame_id` 와 같은 이름)을
+  한 번 낸다. 값은 파서가 적용한 장면 파일 origin 이다. DVL 고도 프레임 `<dvl>_altitude` 도
+  같은 장착으로 낸다. `ros_base_link_transforms publish="true"` 인 로봇만.
+- **스테레오 오른쪽 `CameraInfo` 의 Tx** (`stonefish_ros2`): 카메라
+  `<ros_publisher ... stereo_reference="<왼쪽 카메라>"/>` 가 짝을 지정하면, 첫 영상에서 두
+  카메라의 센서 프레임으로 기준선 B 를 재어 `P[3] = -fx · B` 를 채운다. bluerov2 오른쪽
+  카메라에 지정했다(B = 0.12 m → Tx = -50.04). 기준선을 손으로 넣는 속성은 없다.
+
 - **BlueROV2 스테레오 카메라 쌍 `/{vehicle}/stereo/{left,right}`** (640x480 rgb8,
   10 Hz, 수평 FOV 75deg): FLS 와 **같은 방향**을 본다 — `rpy` 가 fls 센서와 같은
   값이고 `FLS`·`ColorCamera` 가 모두 `Camera` 를 상속하므로(`Camera.cpp:76-77`)
@@ -100,6 +123,11 @@ All notable changes to this project will be documented in this file.
 - 협업 규칙 `CONTRIBUTING.md` + PR 템플릿 (GitHub Flow · Conventional Commits, 발효 2026-07-23)
 
 ### Changed
+
+- **bluerov2 센서 잡음을 실기 규격으로** (`data/robots/bluerov2/bluerov2.scn`, 모든 bluerov2
+  시나리오에 적용): IMU 자세 roll · pitch 0.2°, yaw 0.25°(이전 1e-4°), 방위 표류 0.5°/h;
+  DVL 속도 곱 잡음 0.2 %; 압력 600 Pa(이전 5 Pa, FS 30 bar 가정). 출처는 장면 파일 주석.
+  Stonefish 잡음은 백색이라 실기의 축척 · 방위 편향은 아직 없다.
 
 - **`stonefish_sonar_yolo` 탐지 출력을 `std_msgs/String` JSON →
   `vision_msgs/Detection2DArray` 로 교체**: 기존 JSON 에는 **타임스탬프·header 가
