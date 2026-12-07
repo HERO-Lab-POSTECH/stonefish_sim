@@ -195,14 +195,24 @@
 		<sensor name="pressure" type="pressure" rate="5.0">
 			<link name="base_link"/>
 			<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
-			<noise pressure="5.0"/>
+			<!-- 600 Pa = depth gauge PA-35Xed accuracy FS 0.02 % ("성능검증 방안 검토" 2026-07-31)
+			     x FS 30 bar. FS is an assumption: the smallest Keller 35X standard range that
+			     covers the 120 m operating depth of the KAIST v2.7 scenario. Was 5 Pa. -->
+			<noise pressure="600.0"/>
 			<ros_publisher topic="/$(arg vehicle_name)/pressure"/>
 		</sensor>
 
 		<sensor name="imu_filter" type="imu" rate="20.0">
 			<link name="base_link"/>
 			<origin rpy="0.0 0.0 0.0" xyz="0.0 0.0 0.0"/>
-			<noise angle="0.000001745" angular_velocity="0.00001745"/>
+			<!-- Orientation noise from the real sensors, 1 sigma, rad (was 1.745e-6 rad = 1e-4 deg,
+			     thousands of times below any real AHRS):
+			       roll, pitch 0.2 deg  - TRAX2 compass-mode tilt accuracy 0.2 deg rms (reseller
+			                              spec sheet; PNI's own datasheet not checked)
+			       yaw 0.25 deg         - TRAX2 heading accuracy 0.25 deg ("성능검증 방안 검토")
+			     yaw_drift 0.5 deg/h = 2.424e-6 rad/s - FI200P gyro bias < 0.5 deg/h (same document).
+			     angular_velocity has no spec in the documents and keeps its old value. -->
+			<noise angle="0.0034907 0.0034907 0.0043633" angular_velocity="0.00001745" yaw_drift="0.0000024241"/>
 			<ros_publisher topic="/$(arg vehicle_name)/imu"/>
 		</sensor>
 
@@ -218,7 +228,11 @@
 			<origin rpy="3.14 0.0 0.0" xyz="0.0 0.0 0.0"/>
 			<specs beam_angle="30.0"/>
 			<range velocity="9.0 9.0 9.0" altitude_min="0.2" altitude_max="100.0"/>
-			<noise velocity="0.0015" altitude="0.001"/>
+			<!-- velocity_percent 0.2 = DVL Pathfinder velocity accuracy 0.2 % ("성능검증 방안 검토").
+			     Stonefish documents it as a multiplicative noise factor in percent of velocity.
+			     The additive velocity and altitude terms have no spec in the documents and keep
+			     their old values. -->
+			<noise velocity_percent="0.2" velocity="0.0015" altitude="0.001"/>
 			<ros_publisher topic="/$(arg vehicle_name)/dvl"
 						   altitude_topic="/$(arg vehicle_name)/altitude"/>
 		</sensor>
@@ -276,7 +290,10 @@
 			<specs resolution_x="640" resolution_y="480" horizontal_fov="75.0"/>
 			<origin xyz="0.30 0.06 0.0" rpy="1.0472 0.0 1.571"/>
 			<link name="base_link"/>
-			<ros_publisher topic="/$(arg vehicle_name)/stereo/right"/>
+			<!-- stereo_reference makes the sim bridge fill this camera's CameraInfo
+			     P[3] = Tx = -fx * baseline, with the baseline measured between the two
+			     origins above (ROS2SimulationManager::ColorCameraImageReady). -->
+			<ros_publisher topic="/$(arg vehicle_name)/stereo/right" stereo_reference="camera_left"/>
 		</sensor>
 
 		<!-- <sensor name="multibeam" rate="10.0" type="multibeam">
